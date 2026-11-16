@@ -208,22 +208,6 @@ async def async_setup_entry(hass, config_entry):
     
     _LOGGER.debug(config_entry.source)
     
-    local = hass.config.path("custom_components/" + INTEGRATION + "/html")
-    if os.path.isdir(local):
-        await hass.http.async_register_static_paths([StaticPathConfig('/havcs', local, False)])
-    panels = hass.data.setdefault(DATA_PANELS, {})
-    frontend_url_path = INTEGRATION+'_panel'
-    if frontend_url_path not in panels:
-        frontend.async_register_built_in_panel(
-            hass,
-            component_name = "iframe",
-            sidebar_title = 'HAVCS设备',
-            sidebar_icon = 'mdi:home-edit',
-            frontend_url_path = frontend_url_path,
-            config = {"url": '/havcs/index.html'},
-            require_admin = True
-        )
-    
     # Config entry was created because user had configuration.yaml entry
     # They removed that, so remove entry.
     if config_entry.source == config_entries.SOURCE_IMPORT:
@@ -267,6 +251,22 @@ async def async_setup_entry(hass, config_entry):
             if CONF_SKILL not in config_entry.data and CONF_SKILL in conf:
                 conf.pop(CONF_SKILL)
             conf = CONFIG_SCHEMA({DOMAIN: conf})[DOMAIN]
+
+    local = hass.config.path("custom_components/" + INTEGRATION + "/html")
+    if os.path.isdir(local):
+        await hass.http.async_register_static_paths([StaticPathConfig('/havcs', local, False)])
+    panels = hass.data.setdefault(DATA_PANELS, {})
+    frontend_url_path = INTEGRATION+'_panel'
+    if frontend_url_path not in panels:
+        frontend.async_register_built_in_panel(
+            hass,
+            component_name = "iframe",
+            sidebar_title = 'HAVCS设备',
+            sidebar_icon = 'mdi:home-edit',
+            frontend_url_path = frontend_url_path,
+            config = {"url": '/havcs/exposure.html' if conf.get(CONF_DEVICE_CONFIG) == 'ui' else '/havcs/index.html'},
+            require_admin = True
+        )
 
     http_manager = hass.data[DOMAIN][DATA_HAVCS_HTTP_MANAGER] = HavcsHttpManager(hass, conf.get(CONF_HTTP, {}).get(CONF_HA_URL, get_url(hass)), DEVICE_CONFIG_SCHEMA, SETTINGS_CONFIG_SCHEMA)
     if CONF_HTTP in conf:

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>小度设备管理 · HAVCS</title>
+    <link rel="stylesheet" href="css/exposure.css">
+    <script src="js/exposure.js" defer></script>
+</head>
+<body>
+<main>
+    <header>
+        <div>
+            <h1>小度设备管理</h1>
+            <p id="totals">正在读取 HA 实体…</p>
+        </div>
+        <a href="index.html">高级设备管理 ↗</a>
+    </header>
+    <div class="toolbar">
+        <input id="search" type="search" placeholder="搜索名称或实体 ID" aria-label="搜索名称或实体 ID" disabled>
+        <label><input id="only-exposed" type="checkbox" disabled> 仅看已暴露</label>
+    </div>
+    <div id="groups"></div>
+    <footer>
+        <span id="status" role="status" aria-live="polite"></span>
+        <button id="save" type="button" disabled>保存更改</button>
+    </footer>
+</main>
+</body>
+</html>

@@ -21,6 +21,7 @@ from pathlib import Path
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.components.frontend import DATA_PANELS
 from .const import DATA_HAVCS_HANDLER, INTEGRATION, DATA_HAVCS_ITEMS, CONF_DEVICE_CONFIG_PATH, DATA_HAVCS_SETTINGS, CONF_SETTINGS_CONFIG_PATH, DATA_HAVCS_CONFIG, CLIENT_PALTFORM_DICT, DEVICE_TYPE_DICT, DEVICE_PLATFORM_DICT, DEVICE_ATTRIBUTE_DICT, DEVICE_ACTION_DICT, ATTR_DEVICE_ENTITY_ID
+from . import exposure
 from . import util as havcs_util
 
 from multidict import MultiDict
@@ -343,6 +344,7 @@ class HavcsDeviceView(HomeAssistantView):
     def __init__(self, hass, device_schema):
         self._hass = hass
         self._device_schema = device_schema
+        self._write_lock = asyncio.Lock()
 
         # local = hass.config.path("custom_components/" + INTEGRATION + "/html")
         # if os.path.isdir(local):
@@ -381,6 +383,41 @@ class HavcsDeviceView(HomeAssistantView):
         else:
             req = await request.json()
         action = req.get('action')
+        if action in ("getExposure", "saveExposure"):
+            user = request.get("hass_user")
+            if user is None or not user.is_admin:
+                raise web.HTTPForbidden()
+            if action == "getExposure":
+                devices = self._hass.data[INTEGRATION][DATA_HAVCS_ITEMS]
+                return self.json({"code": "ok", "data": exposure.exposure_list(self._hass, devices)})
+            async with self._write_lock:
+                return await self._save_exposure(req.get("changes"))
+        if action in ("delete", "update", "import"):
+            async with self._write_lock:
+                return await self._handle_device_action(action, req)
+        return await self._handle_device_action(action, req)
+
+    async def _save_exposure(self, changes):
+        data = self._hass.data[INTEGRATION]
+        handler = data.get(DATA_HAVCS_HANDLER, {}).get("dueros")
+        if handler is None:
+            return self.json({"code": "error", "Msg": "小度平台尚未就绪，请稍后重试"})
+        try:
+            devices = exposure.apply_changes(self._hass, handler.vcdm, data[DATA_HAVCS_ITEMS], changes)
+            devices = self._device_schema(devices)
+            await self._hass.async_add_executor_job(
+                exposure.save_devices, data[CONF_DEVICE_CONFIG_PATH], devices
+            )
+        except (ValueError, er.Invalid) as err:
+            return self.json({"code": "error", "Msg": str(err)})
+        except OSError:
+            _LOGGER.exception("保存小度设备清单失败")
+            return self.json({"code": "error", "Msg": "无法写入设备配置，请检查 HA 日志"})
+        data[DATA_HAVCS_ITEMS] = devices
+        handler.vcdm.all(self._hass, True)
+        return self.json({"code": "ok", "data": exposure.exposure_list(self._hass, devices)})
+
+    async def _handle_device_action(self, action, req):
         if action == 'getList':
             device_list = [ {**{'device_id': device_id}, **device_attributes, **{'power': self._get_device_power(device_attributes)}} for device_id, device_attributes in self._hass.data[INTEGRATION][DATA_HAVCS_ITEMS].items()]
             return self.json({ 'code': 'ok', 'Msg': '成功获取设备清单', 'data': device_list})
